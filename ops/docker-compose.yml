@@ -1,0 +1,42 @@
+services:
+  dworek-server:
+    build: ../server
+    restart: unless-stopped
+    environment:
+      PORT: "8080"
+      TANDOOR_BASE_URL: http://tandoor:8080
+      TANDOOR_API_TOKEN: ${TANDOOR_API_TOKEN:?set in ops/.env}
+    ports:
+      - "8080:8080"
+    volumes:
+      - dworek-data:/data
+
+  tandoor-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in ops/.env}
+      POSTGRES_USER: djangodb
+      POSTGRES_DB: djangodb
+    volumes:
+      - tandoor-db:/var/lib/postgresql/data
+
+  tandoor:
+    image: vabene1111/recipes:latest
+    restart: unless-stopped
+    depends_on:
+      - tandoor-db
+    environment:
+      POSTGRES_HOST: tandoor-db
+      # full env set: https://docs.tandoor.dev/
+    ports:
+      - "8090:8080"
+    volumes:
+      - tandoor-static:/opt/recipes/staticfiles
+      - tandoor-media:/opt/recipes/mediafiles
+
+volumes:
+  dworek-data:
+  tandoor-db:
+  tandoor-static:
+  tandoor-media:

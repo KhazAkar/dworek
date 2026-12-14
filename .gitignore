@@ -1,0 +1,12 @@
+# Go
+/server/dworek-server
+*.test
+
+# local
+.env
+*.db
+
+# Android
+android/.gradle/
+android/build/
+android/local.properties
