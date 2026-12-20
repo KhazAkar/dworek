@@ -12,6 +12,7 @@ Read first:
 ## Hard rules
 
 - Follow the surgical edit contract (canonical: gitlab.com/r3xxar/skills, code-edit): INTENT, LOCATE, IMPACT, EDIT, PROPAGATE, artifacts in the commit body.
+- Tests follow lodestack-test-standards; when working on tests, load the ISTQB/A4Q technique skills mapped in its Reference.md alongside (details in lode/practices.md).
 - ADR before the code it justifies; update lode at acceptance, not per step.
 - Server in Go, stdlib first; a new dependency needs a recorded reason. App in Kotlin/Room.
 - Never log tokens or credentials; the server holds no third-party tokens.

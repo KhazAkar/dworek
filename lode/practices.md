@@ -18,6 +18,12 @@
 - Room local-first; Health Connect reads only (steps, calories, sessions); per-set workout data stays local.
 - Barcode scan for OFF lookup; text search fallback.
 
+## Testing
+- Tests follow lodestack-test-standards: executable specs derived from the ADR Verification block, one test file per specification, one test per rule, adversarial categories, measured coverage recorded with no percentage target.
+- When designing or reviewing tests, load the mapped ISTQB/A4Q technique skills alongside (crosswalk in lodestack-test-standards Reference.md): boundary-value-analysis for numeric ranges and portion conversions, state-transition-testing for sync ordering and cursors, decision-table-testing for validation rules, performance-testing for timeouts and poll-sync load, test-analysis + bdd-scenarios to sharpen the spec into Given/When/Then. Record loaded and considered-rejected skills in the ADR.
+- LLM-generated testware passes ai-testware-review before it lands in an ADR or a test file.
+- Go server: table-driven tests, gofmt + go vet clean, coverage via `go test -cover` recorded in the commit body.
+
 ## Review checklist
 - Does the feature serve "today's log" or "this week's plan"? If not, it is out (mini contract).
 - No new permission without a recorded reason; no new network call without a descriptive User-Agent.
