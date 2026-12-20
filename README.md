@@ -1,6 +1,6 @@
 # Dworek
 
-Dworek ("little manor", the prince's place) is a personal two-person household app: meal planning, gym logging and calorie/macro/micronutrient tracking for Damian and his wife, both on Android. It is the minimal, standalone spin-off of KNIAŻ (gitlab.com/khazlabz/kniaz), sharing no code with it, only data assets (Polish food datasets and units).
+Dworek ("little manor", the prince's place) is a personal two-person household app: meal planning, gym logging and calorie/macro/micronutrient tracking for Damian and his wife, both on Android. It is the minimal, standalone spin-off of KNIAZ (gitlab.com/khazlabz/kniaz), sharing no code with it, only data assets (Polish food datasets and units).
 
 Stack: Kotlin/Room/Health Connect app on each phone, a tiny Go "Duo" sync server (2 accounts, 1 household), self-hosted Tandoor Recipes as the planning engine, OpenFoodFacts API v3 for packaged foods, and a local staples table for the rest.
 
@@ -12,11 +12,12 @@ Design rules from real household pain: the AI assistant is opt-in and setup-scop
     server/    Go sync server ("Duo")
     data/      staples seed: PL units, density table, micro shortlist
     ops/       docker-compose.yml: server + Tandoor + Postgres
-    lode/      project memory: summary, practices, decisions (ADRs), plans
+    lode/      project memory: summary, practices, adr/, plan/, architecture/
 
 ## Spec
 
-lode/decisions/001-dworek-spec.md (ADR-2026-12-14-001) is the one-page spec with all locked decisions.
+lode/adr/ADR-2026-12-14-001.md is the one-page spec with all locked decisions.
+Plan: lode/plan/PLAN-2026-12-14-001.md (7 phases to PoC).
 
 ## Run (dev)
 
@@ -26,4 +27,4 @@ Server on :8080, Tandoor on :8090. Secrets via ops/.env (see compose file).
 
 ## Status
 
-Scaffold only. License TBD (AGPLv3 if aligned with KNIAŻ).
+Scaffold only. License TBD (AGPLv3 if aligned with KNIAZ).
