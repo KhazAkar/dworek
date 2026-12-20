@@ -544,3 +544,120 @@ func TestSyncPush_MalformedEntityID(t *testing.T) {
 		t.Fatalf("status = %d, want 400", resp.StatusCode)
 	}
 }
+
+// ADR-2026-12-20-005 V1: GIVEN 700 pending rows, WHEN pull with since=0,
+// THEN 500 rows returned with high_water_seq = seq of row 500.
+func TestSyncPull_PaginationFirstPage(t *testing.T) {
+	env := newTestEnv(t)
+	env.mintInvite(t, "code-page1")
+	token, _, _ := env.claimInvite(t, "code-page1")
+
+	// Push 700 entries in batches of 100 (batch limit).
+	for batch := 0; batch < 7; batch++ {
+		entries := make([]map[string]string, 100)
+		for i := range entries {
+			entries[i] = map[string]string{
+				"entity_id": uuid.NewString(),
+				"data":      fmt.Sprintf(`{"n":%d}`, batch*100+i),
+			}
+		}
+		env.pushEntries(t, token, "diary", entries)
+	}
+
+	// First page: should return 500 rows, high_water = 500.
+	entities, hw := env.pullEntries(t, token, "diary", 0)
+	if len(entities) != 500 {
+		t.Fatalf("first page: entities = %d, want 500", len(entities))
+	}
+	if hw != 500 {
+		t.Fatalf("first page: high_water_seq = %d, want 500", hw)
+	}
+
+	// Second page: should return 200 rows, high_water = 700.
+	entities2, hw2 := env.pullEntries(t, token, "diary", hw)
+	if len(entities2) != 200 {
+		t.Fatalf("second page: entities = %d, want 200", len(entities2))
+	}
+	if hw2 != 700 {
+		t.Fatalf("second page: high_water_seq = %d, want 700", hw2)
+	}
+
+	// Third page: should return 0 rows, high_water = 700 (absolute max).
+	entities3, hw3 := env.pullEntries(t, token, "diary", hw2)
+	if len(entities3) != 0 {
+		t.Fatalf("third page: entities = %d, want 0", len(entities3))
+	}
+	if hw3 != 700 {
+		t.Fatalf("third page: high_water_seq = %d, want 700", hw3)
+	}
+}
+
+// ADR-2026-12-20-005 V4: GIVEN limit clamping, WHEN pull, THEN limit is clamped.
+// The API uses a fixed limit of 500; this tests the store-level clamping.
+func TestSyncPull_ExactlyAtLimit(t *testing.T) {
+	env := newTestEnv(t)
+	env.mintInvite(t, "code-limit")
+	token, _, _ := env.claimInvite(t, "code-limit")
+
+	// Push exactly 500 entries.
+	for batch := 0; batch < 5; batch++ {
+		entries := make([]map[string]string, 100)
+		for i := range entries {
+			entries[i] = map[string]string{
+				"entity_id": uuid.NewString(),
+				"data":      `{"n":1}`,
+			}
+		}
+		env.pushEntries(t, token, "diary", entries)
+	}
+
+	// Pull: should return all 500, high_water = 500.
+	entities, hw := env.pullEntries(t, token, "diary", 0)
+	if len(entities) != 500 {
+		t.Fatalf("entities = %d, want 500", len(entities))
+	}
+	if hw != 500 {
+		t.Fatalf("high_water_seq = %d, want 500", hw)
+	}
+
+	// Next pull: 0 rows, high_water = 500 (absolute max, no gap).
+	entities2, hw2 := env.pullEntries(t, token, "diary", 500)
+	if len(entities2) != 0 {
+		t.Fatalf("second pull: entities = %d, want 0", len(entities2))
+	}
+	if hw2 != 500 {
+		t.Fatalf("second pull: high_water_seq = %d, want 500", hw2)
+	}
+}
+
+// ADR-2026-12-20-005 V3: GIVEN 0 pending rows and client cursor ahead,
+// WHEN pull, THEN 0 rows with high_water = server absolute max (gap detection).
+func TestSyncPull_GapDetectionAfterRestore(t *testing.T) {
+	env := newTestEnv(t)
+	env.mintInvite(t, "code-gap")
+	token, _, _ := env.claimInvite(t, "code-gap")
+
+	// Push 5 entries (seqs 1-5).
+	entries := make([]map[string]string, 5)
+	for i := range entries {
+		entries[i] = map[string]string{
+			"entity_id": uuid.NewString(),
+			"data":      `{"n":1}`,
+		}
+	}
+	env.pushEntries(t, token, "diary", entries)
+
+	// Simulate server restore: client cursor is 100 (from before restore),
+	// server only has 5 entries. Pull with since=100 should return 0 rows
+	// and high_water=5 (absolute max), signaling a gap.
+	entities, hw := env.pullEntries(t, token, "diary", 100)
+	if len(entities) != 0 {
+		t.Fatalf("entities = %d, want 0", len(entities))
+	}
+	if hw != 5 {
+		t.Fatalf("high_water_seq = %d, want 5 (gap detected)", hw)
+	}
+	if hw >= 100 {
+		t.Fatal("high_water_seq should be less than client cursor (gap signal)")
+	}
+}

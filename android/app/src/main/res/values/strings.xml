@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Dworek</string>
+    <string name="nav_today">Today</string>
+    <string name="nav_plan">Plan</string>
+    <string name="nav_workout">Workout</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_setup">Setup</string>
+</resources>

@@ -28,9 +28,11 @@ func ValidEntityType(t string) bool {
 	return validEntityTypes[t]
 }
 
-// PullEntities returns all entities of the given type visible to the
-// caller, with seq > since, ordered by seq ascending. Also returns
-// the household's high-water mark for that entity type.
+// PullEntities returns entities of the given type visible to the
+// caller, with seq > since, ordered by seq ascending, up to limit rows.
+// Also returns the household's high-water mark for that entity type.
+// The limit bounds memory and response size after long offline periods
+// (fixes Devin REVIEW_0003). Client paginates via the returned seqs.
 //
 // Visibility rules (ADR-2026-12-20-001):
 //   - Own entries: always visible.
@@ -38,9 +40,12 @@ func ValidEntityType(t string) bool {
 //     today-view toggle is ON (household_settings key
 //     "partner_today_view.<owner_user_id>" = "true").
 //   - Partner's targets/workouts/settings: never visible.
-func (s *Store) PullEntities(entityType, householdID, userID string, since int64) ([]Entity, int64, error) {
+func (s *Store) PullEntities(entityType, householdID, userID string, since int64, limit int) ([]Entity, int64, error) {
 	if !ValidEntityType(entityType) {
 		return nil, 0, fmt.Errorf("unknown entity type: %s", entityType)
+	}
+	if limit <= 0 || limit > 1000 {
+		limit = 500
 	}
 
 	rows, err := s.db.Query(
@@ -61,8 +66,9 @@ func (s *Store) PullEntities(entityType, householdID, userID string, since int64
 		       )
 		     )
 		   )
-		 ORDER BY se.seq ASC`,
-		entityType, householdID, since, userID,
+		 ORDER BY se.seq ASC
+		 LIMIT ?`,
+		entityType, householdID, since, userID, limit,
 	)
 	if err != nil {
 		return nil, 0, fmt.Errorf("pull query: %w", err)
@@ -81,9 +87,19 @@ func (s *Store) PullEntities(entityType, householdID, userID string, since int64
 		return nil, 0, fmt.Errorf("rows: %w", err)
 	}
 
-	highWater, err := s.highWaterMark(entityType, householdID)
-	if err != nil {
-		return nil, 0, err
+	// high_water_seq is the seq of the last RETURNED row, so the client's
+	// next pull continues from where this page ended (fixes Devin BUG_0001:
+	// absolute max caused skipped rows when limit < total pending).
+	// When no rows are returned, fall back to the absolute max for gap
+	// detection (client ahead of server after restore).
+	var highWater int64
+	if len(entities) > 0 {
+		highWater = entities[len(entities)-1].Seq
+	} else {
+		highWater, err = s.highWaterMark(entityType, householdID)
+		if err != nil {
+			return nil, 0, err
+		}
 	}
 	return entities, highWater, nil
 }
