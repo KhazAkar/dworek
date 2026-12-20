@@ -1,12 +1,17 @@
-// Command dworek-server is the tiny "Duo" sync server for the Dworek app:
-// exactly 2 accounts, one household, poll sync. stdlib only at scaffold;
-// the SQLite store lands with modernc.org/sqlite.
+// Command dworek-server is the tiny sync server for the Dworek app:
+// N accounts per household (v1: 2), poll sync. SQLite store via
+// modernc.org/sqlite. API contract: ADR-2026-12-20-001.
 package main
 
 import (
 	"log"
+	"net"
 	"net/http"
 	"os"
+	"strings"
+
+	"gitlab.com/r3xxar/dworek/server/internal/api"
+	"gitlab.com/r3xxar/dworek/server/internal/store"
 )
 
 func main() {
@@ -14,14 +19,57 @@ func main() {
 	if port == "" {
 		port = "8080"
 	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	})
-	// TODO(api): POST /api/v1/auth/token
-	// TODO(api): GET|POST /api/v1/sync/{entity}?since=
-	// TODO(api): GET /api/v1/duo
-	// TODO(api): POST /api/v1/ai/setup, POST /api/v1/ai/shuffle
+	adminPort := os.Getenv("ADMIN_PORT")
+	if adminPort == "" {
+		adminPort = "8081"
+	}
+	dbPath := os.Getenv("DB_PATH")
+	if dbPath == "" {
+		dbPath = "/data/dworek.db"
+	}
+
+	st, err := store.New(dbPath)
+	if err != nil {
+		log.Fatalf("store: %v", err)
+	}
+	defer st.Close()
+
+	// Seed initial invite codes from env (comma-separated).
+	if codes := os.Getenv("INVITE_CODES"); codes != "" {
+		for _, code := range splitNonEmpty(codes, ",") {
+			if err := st.MintInvite(code); err != nil {
+				log.Printf("seed invite code: %v", err)
+			}
+		}
+	}
+
+	srv := api.New(st)
+
+	// Admin listener: bound to localhost only. The bind IS the
+	// security boundary (ADR-2026-12-20-001).
+	adminListener, err := net.Listen("tcp", "127.0.0.1:"+adminPort)
+	if err != nil {
+		log.Fatalf("admin listener: %v", err)
+	}
+	go func() {
+		log.Printf("dworek-server admin on 127.0.0.1:%s", adminPort)
+		if err := http.Serve(adminListener, srv.AdminHandler()); err != nil {
+			log.Fatalf("admin serve: %v", err)
+		}
+	}()
+
 	log.Printf("dworek-server listening on :%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, mux))
+	log.Fatal(http.ListenAndServe(":"+port, srv.Handler()))
+}
+
+// splitNonEmpty splits s by sep and drops empty entries.
+func splitNonEmpty(s, sep string) []string {
+	var out []string
+	for _, part := range strings.Split(s, sep) {
+		part = strings.TrimSpace(part)
+		if part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
 }

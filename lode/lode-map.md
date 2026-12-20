@@ -12,7 +12,9 @@ Index of all lode files. ADR + Plan + architecture links.
 
 ## ADRs
 
-- [ADR-2026-12-14-001](adr/ADR-2026-12-14-001.md) - Dworek mini spec
+- [ADR-2026-12-14-001](adr/ADR-2026-12-14-001.md) - Dworek mini spec (superseded by ADR-2026-12-20-002)
+- [ADR-2026-12-20-001](adr/ADR-2026-12-20-001.md) - Sync protocol
+- [ADR-2026-12-20-002](adr/ADR-2026-12-20-002.md) - Household terminology
 
 ## Plans
 
