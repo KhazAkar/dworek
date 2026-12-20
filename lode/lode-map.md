@@ -15,6 +15,9 @@ Index of all lode files. ADR + Plan + architecture links.
 - [ADR-2026-12-14-001](adr/ADR-2026-12-14-001.md) - Dworek mini spec (superseded by ADR-2026-12-20-002)
 - [ADR-2026-12-20-001](adr/ADR-2026-12-20-001.md) - Sync protocol
 - [ADR-2026-12-20-002](adr/ADR-2026-12-20-002.md) - Household terminology
+- [ADR-2026-12-20-003](adr/ADR-2026-12-20-003.md) - Android app scaffold - Compose, Room, Koin, Ktor
+- [ADR-2026-12-20-004](adr/ADR-2026-12-20-004.md) - Background sync cadence - supersedes poll constraint
+- [ADR-2026-12-20-005](adr/ADR-2026-12-20-005.md) - Sync pull pagination - supersedes unbounded pull
 
 ## Plans
 

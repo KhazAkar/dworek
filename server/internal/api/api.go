@@ -192,7 +192,7 @@ func (s *Server) handleSyncPull(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	entities, highWater, err := s.store.PullEntities(entityType, user.HouseholdID, user.ID, since)
+	entities, highWater, err := s.store.PullEntities(entityType, user.HouseholdID, user.ID, since, 500)
 	if err != nil {
 		log.Printf("pull: %v", err)
 		writeError(w, http.StatusInternalServerError, "internal error")

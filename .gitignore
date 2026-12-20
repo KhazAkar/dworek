@@ -9,5 +9,9 @@
 # Android
 android/.gradle/
 android/build/
+android/app/build/
 android/local.properties
+android/.idea/
+*.iml
 lode/tmp/
+emulator_execheap.*
