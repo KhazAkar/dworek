@@ -21,6 +21,15 @@
 - Server: `go run ./cmd/dworek-server` from `server/` (PORT env, default 8080).
 - gofmt and go vet must be clean before any commit.
 
+## Commit messages
+
+- Title: `type(scope): summary` - types: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`.
+- Body explains WHY the change was needed, not just what changed. Name the bug, the ADR requirement, or the user decision that motivates the change. A body that only lists files or features is insufficient.
+- Every AI-assisted commit ends with two trailers:
+  - `Assisted-By: <agent name> <email>`
+  - `Model: <model id>` (lowercase-hyphenated, from the harness config, never guessed)
+- Each fix from a review round gets its own commit. Push once per round after all fixes are verified locally.
+
 ## Testing
 
 - Tests follow lodestack-test-standards: executable specs derived from the ADR Verification block, one test file per specification, one test per rule, adversarial categories, measured coverage recorded with no percentage target.

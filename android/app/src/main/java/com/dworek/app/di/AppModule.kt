@@ -6,8 +6,13 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.dworek.app.data.api.SyncApi
 import com.dworek.app.data.db.DworekDatabase
+import com.dworek.app.data.repository.DiaryRepository
+import com.dworek.app.data.repository.FoodCacheRepository
+import com.dworek.app.data.repository.TargetRepository
 import com.dworek.app.sync.SyncWorker
+import com.dworek.app.ui.screens.AddFoodViewModel
 import com.dworek.app.ui.screens.SetupViewModel
+import com.dworek.app.ui.screens.TodayViewModel
 import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.workmanager.dsl.workerOf
 import org.koin.core.module.dsl.viewModelOf
@@ -64,7 +69,9 @@ val appModule = module {
             androidContext(),
             DworekDatabase::class.java,
             "dworek.db"
-        ).build()
+        )
+            .addMigrations(com.dworek.app.data.db.MIGRATION_1_2)
+            .build()
     }
     single { get<DworekDatabase>().diaryDao() }
     single { get<DworekDatabase>().targetDao() }
@@ -73,6 +80,12 @@ val appModule = module {
     single { get<DworekDatabase>().syncStateDao() }
     single { get<DworekDatabase>().profileDao() }
     single { get<DworekDatabase>().householdCacheDao() }
+    single { get<DworekDatabase>().foodCacheDao() }
+
+    // Repositories (ADR-2026-12-20-006)
+    single { DiaryRepository(get(), get()) }
+    single { FoodCacheRepository(get()) }
+    single { TargetRepository(get()) }
 
     // Network
     single<com.dworek.app.data.api.SyncClient> {
@@ -89,4 +102,6 @@ val appModule = module {
 
     // ViewModels
     viewModelOf(::SetupViewModel)
+    viewModelOf(::TodayViewModel)
+    viewModelOf(::AddFoodViewModel)
 }

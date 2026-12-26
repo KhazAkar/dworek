@@ -18,11 +18,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.dworek.app.di.AuthStore
+import com.dworek.app.ui.screens.AddFoodScreen
 import com.dworek.app.ui.screens.HomeScreen
 import com.dworek.app.ui.screens.PlanScreen
 import com.dworek.app.ui.screens.SetupScreen
@@ -76,7 +79,30 @@ fun DworekNavHost() {
             startDestination = startDestination,
             modifier = Modifier.padding(innerPadding)
         ) {
-            composable("today") { TodayScreen() }
+            composable("today") {
+                TodayScreen(
+                    onNavigateToAddFood = { navController.navigate("add_food") },
+                    onNavigateToEditFood = { entityId ->
+                        navController.navigate("add_food?entityId=$entityId")
+                    }
+                )
+            }
+            composable(
+                route = "add_food?entityId={entityId}",
+                arguments = listOf(
+                    navArgument("entityId") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    }
+                )
+            ) { backStackEntry ->
+                val entityId = backStackEntry.arguments?.getString("entityId")
+                AddFoodScreen(
+                    entityId = entityId,
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
             composable("plan") { PlanScreen() }
             composable("workout") { WorkoutScreen() }
             composable("home") { HomeScreen() }

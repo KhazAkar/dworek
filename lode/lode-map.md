@@ -18,6 +18,9 @@ Index of all lode files. ADR + Plan + architecture links.
 - [ADR-2026-12-20-003](adr/ADR-2026-12-20-003.md) - Android app scaffold - Compose, Room, Koin, Ktor
 - [ADR-2026-12-20-004](adr/ADR-2026-12-20-004.md) - Background sync cadence - supersedes poll constraint
 - [ADR-2026-12-20-005](adr/ADR-2026-12-20-005.md) - Sync pull pagination - supersedes unbounded pull
+- [ADR-2026-12-20-006](adr/ADR-2026-12-20-006.md) - Today screen core - diary logging, food cache, macros ring
+- [ADR-2026-12-20-007](adr/ADR-2026-12-20-007.md) - External integrations - Tandoor proxy, OFF barcode/search
+- [ADR-2026-12-26-001](adr/ADR-2026-12-26-001.md) - Version-guarded sync marking (localVersion) - retroactive record
 
 ## Plans
 
