@@ -72,6 +72,7 @@ class DatabaseSchemaTest {
             assertTrue("$table missing isDirty", columns.contains("isDirty"))
             assertTrue("$table missing isDeleted", columns.contains("isDeleted"))
             assertTrue("$table missing entityId", columns.contains("entityId"))
+            assertTrue("$table missing localVersion", columns.contains("localVersion"))
         }
     }
 
@@ -84,5 +85,6 @@ class DatabaseSchemaTest {
         assertNotNull(db.syncStateDao())
         assertNotNull(db.profileDao())
         assertNotNull(db.householdCacheDao())
+        assertNotNull(db.foodCacheDao())
     }
 }

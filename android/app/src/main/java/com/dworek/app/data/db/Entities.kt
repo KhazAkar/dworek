@@ -4,8 +4,10 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 // Synced tables carry sync metadata: serverSeq (0 = never synced),
-// isDirty (local change not yet pushed), isDeleted (tombstone).
-// Schema per ADR-2026-12-20-003.
+// isDirty (local change not yet pushed), isDeleted (tombstone),
+// localVersion (increments on every local write; guards markSynced
+// against clearing dirty on rows modified mid-push).
+// Schema per ADR-2026-12-20-003, localVersion added per Devin BUG_0003 fix.
 
 @Entity(tableName = "targets")
 data class TargetEntity(
@@ -17,7 +19,8 @@ data class TargetEntity(
     val fatG: Int,
     val serverSeq: Long = 0,
     val isDirty: Boolean = false,
-    val isDeleted: Boolean = false
+    val isDeleted: Boolean = false,
+    val localVersion: Int = 0
 )
 
 @Entity(tableName = "diary_entries")
@@ -30,7 +33,8 @@ data class DiaryEntryEntity(
     val nutritionSnapshot: String,
     val serverSeq: Long = 0,
     val isDirty: Boolean = false,
-    val isDeleted: Boolean = false
+    val isDeleted: Boolean = false,
+    val localVersion: Int = 0
 )
 
 @Entity(tableName = "workout_sessions")
@@ -42,7 +46,8 @@ data class WorkoutSessionEntity(
     val setsJson: String,
     val serverSeq: Long = 0,
     val isDirty: Boolean = false,
-    val isDeleted: Boolean = false
+    val isDeleted: Boolean = false,
+    val localVersion: Int = 0
 )
 
 @Entity(tableName = "settings")
@@ -53,7 +58,8 @@ data class SettingEntity(
     val value: String,
     val serverSeq: Long = 0,
     val isDirty: Boolean = false,
-    val isDeleted: Boolean = false
+    val isDeleted: Boolean = false,
+    val localVersion: Int = 0
 )
 
 // Local-only tables below. Never leave the device.

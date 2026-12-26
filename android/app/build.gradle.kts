@@ -6,6 +6,12 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// Round-8: export Room schemas so migration tests can run through
+// Room's own upgrade path (MigrationTestHelper). Schemas are committed.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 android {
     namespace = "com.dworek.app"
     compileSdk = 35
@@ -16,6 +22,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -47,6 +54,14 @@ android {
         compose = true
         buildConfig = true
     }
+
+    sourceSets {
+        getByName("androidTest") {
+            // Room schema JSONs for MigrationTestHelper (round-8).
+            // The helper loads <db class fqn>/<version>.json from assets.
+            assets.srcDir("schemas")
+        }
+    }
 }
 
 dependencies {
@@ -61,6 +76,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     implementation(libs.androidx.navigation.compose)
 
@@ -94,4 +110,15 @@ dependencies {
     testImplementation("io.insert-koin:koin-test-junit4:4.0.1")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("io.ktor:ktor-client-mock:3.0.3")
+
+    // Round-7: on-device UI tests (developer pick 2026-12-26). JVM Compose
+    // tests are blocked in this project; see
+    // lode/quirks-and-gotchas/android-compose-ui-tests.md for the reason.
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.5.0")
+    // Round-8: MigrationTestHelper lives in room-testing; same version
+    // as the existing unit-test dependency.
+    androidTestImplementation("androidx.room:room-testing:2.6.1")
 }

@@ -41,7 +41,8 @@ class SyncWorker(
     private val workoutDao: WorkoutDao,
     private val settingDao: SettingDao,
     private val syncStateDao: SyncStateDao,
-    private val householdCacheDao: HouseholdCacheDao
+    private val householdCacheDao: HouseholdCacheDao,
+    private val diaryRepository: com.dworek.app.data.repository.DiaryRepository
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
@@ -111,26 +112,33 @@ class SyncWorker(
     }
 
     private suspend fun pushDirty(entityType: String) {
+        // Track localVersion per entity for the markSynced guard (BUG_0003).
+        val versions = mutableMapOf<String, Int>()
+
         val dirty = when (entityType) {
             "diary" -> diaryDao.getDirty(100).map { entry ->
-                // Tombstoned rows push {"_deleted": true} (fixes BUG_0007).
+                versions[entry.entityId] = entry.localVersion
                 val payload = if (entry.isDeleted) {
                     """{"_deleted":true}"""
                 } else {
-                    entry.nutritionSnapshot
+                    // Full payload with food name, grams, timestamp, and
+                    // nutrition (fixes Devin BUG_0002: previously only the
+                    // snapshot was pushed, losing display fields).
+                    diaryRepository.toSyncPayload(entry)
                 }
                 PushEntityDto(entry.entityId, payload)
             }
             "targets" -> targetDao.getDirty(100).map { target ->
+                versions[target.entityId] = target.localVersion
                 val payload = if (target.isDeleted) {
                     """{"_deleted":true}"""
                 } else {
-                    // Full macro payload (fixes BUG_0008: carbs/fat were dropped).
                     """{"kcal":${target.kcal},"protein_g":${target.proteinG},"carbs_g":${target.carbsG},"fat_g":${target.fatG}}"""
                 }
                 PushEntityDto(target.entityId, payload)
             }
             "workouts" -> workoutDao.getDirty(100).map { session ->
+                versions[session.entityId] = session.localVersion
                 val payload = if (session.isDeleted) {
                     """{"_deleted":true}"""
                 } else {
@@ -139,6 +147,7 @@ class SyncWorker(
                 PushEntityDto(session.entityId, payload)
             }
             "settings" -> settingDao.getDirty(100).map { setting ->
+                versions[setting.entityId] = setting.localVersion
                 val payload = if (setting.isDeleted) {
                     """{"_deleted":true}"""
                 } else {
@@ -153,13 +162,16 @@ class SyncWorker(
 
         val pushResult = syncApi.push(entityType, dirty).getOrThrow()
 
-        // Mark pushed rows as synced.
+        // Mark pushed rows as synced, but only when the local version
+        // still matches what was pushed. If the user edited the row
+        // mid-push, the version changed and dirty stays set (BUG_0003).
         for (assigned in pushResult.assigned) {
+            val expectedVersion = versions[assigned.entityId] ?: continue
             when (entityType) {
-                "diary" -> diaryDao.markSynced(assigned.entityId, assigned.seq)
-                "targets" -> targetDao.markSynced(assigned.entityId, assigned.seq)
-                "workouts" -> workoutDao.markSynced(assigned.entityId, assigned.seq)
-                "settings" -> settingDao.markSynced(assigned.entityId, assigned.seq)
+                "diary" -> diaryDao.markSynced(assigned.entityId, assigned.seq, expectedVersion)
+                "targets" -> targetDao.markSynced(assigned.entityId, assigned.seq, expectedVersion)
+                "workouts" -> workoutDao.markSynced(assigned.entityId, assigned.seq, expectedVersion)
+                "settings" -> settingDao.markSynced(assigned.entityId, assigned.seq, expectedVersion)
             }
         }
     }
@@ -187,37 +199,16 @@ class SyncWorker(
 
             when (entityType) {
                 "diary" -> {
-                    // Proper last-seq-wins (fixes BUG_0001 round 2):
-                    // - New row: create from pull data
-                    // - Existing + dirty: skip (local unpushed changes win)
-                    // - Existing + clean + newer seq: update ALL fields from server
-                    // - Existing + clean + same/older seq: skip (already current)
-                    val existing = diaryDao.getById(dto.entityId)
-                    if (existing == null) {
-                        diaryDao.upsert(
-                            com.dworek.app.data.db.DiaryEntryEntity(
-                                entityId = dto.entityId,
-                                userId = dto.userId,
-                                loggedAt = System.currentTimeMillis(),
-                                foodName = "Synced entry",
-                                grams = 0.0,
-                                nutritionSnapshot = dto.data,
-                                serverSeq = dto.seq,
-                                isDirty = false,
-                                isDeleted = isDeleted
-                            )
-                        )
-                    } else if (!existing.isDirty && dto.seq > existing.serverSeq) {
-                        // Server has a newer version; take it fully.
-                        diaryDao.upsert(
-                            existing.copy(
-                                nutritionSnapshot = dto.data,
-                                serverSeq = dto.seq,
-                                isDeleted = isDeleted
-                            )
-                        )
+                    try {
+                        applyPulledDiary(dto, isDeleted)
+                    } catch (e: IllegalArgumentException) {
+                        // Payload was valid JSON but wrong shape for
+                        // DiarySyncPayload (REV_0001). Count as parse
+                        // failure so the cursor does not advance past it.
+                        parseFailures++
+                        android.util.Log.w("SyncWorker",
+                            "Diary payload decode failure for ${dto.entityId}: ${e.message}")
                     }
-                    // else: dirty (skip) or already current (skip)
                 }
                 // Targets, workouts, settings: similar upsert pattern.
                 // Full implementation lands with their respective phases.
@@ -227,6 +218,96 @@ class SyncWorker(
         // cursor does NOT advance past unparseable data.
         if (parseFailures > 0) {
             throw SyncParseException("$parseFailures payload(s) failed to parse")
+        }
+    }
+
+    // Diary-specific pull merge. Extracted from applyPulledEntities to
+    // stay under the 100-line function limit (REV_0004).
+    // Last-seq-wins: dirty local rows win; clean rows take newer server seq.
+    private suspend fun applyPulledDiary(
+        dto: com.dworek.app.data.api.SyncEntityDto,
+        isDeleted: Boolean
+    ) {
+        val existing = diaryDao.getById(dto.entityId)
+        // Only parse payload for non-tombstones. Tombstone detection is
+        // done by the caller's JSON parsing (BUG_0002 round 4: string
+        // matching false-positived on food names containing "_deleted").
+        val payload = if (isDeleted) null else diaryRepository.fromSyncPayload(dto.data)
+
+        if (existing == null) {
+            insertNewPulledDiary(dto, payload, isDeleted)
+        } else if (!existing.isDirty && dto.seq > existing.serverSeq) {
+            updateExistingPulledDiary(existing, dto, payload, isDeleted)
+        }
+        // else: dirty (skip) or already current (skip)
+    }
+
+    private suspend fun insertNewPulledDiary(
+        dto: com.dworek.app.data.api.SyncEntityDto,
+        payload: com.dworek.app.data.repository.DiarySyncPayload?,
+        isDeleted: Boolean
+    ) {
+        if (payload != null) {
+            // Full payload: reconstruct all display fields (BUG_0002).
+            diaryDao.upsert(
+                com.dworek.app.data.db.DiaryEntryEntity(
+                    entityId = dto.entityId,
+                    userId = dto.userId,
+                    loggedAt = payload.loggedAt,
+                    foodName = payload.foodName,
+                    grams = payload.grams,
+                    nutritionSnapshot = com.dworek.app.data.model.NutritionSnapshot.toJson(payload.nutrition),
+                    serverSeq = dto.seq,
+                    isDirty = false,
+                    isDeleted = false,
+                    localVersion = 0
+                )
+            )
+        } else if (isDeleted) {
+            // Tombstone for an entry we never had: store as deleted so it
+            // does not reappear on next pull.
+            diaryDao.upsert(
+                com.dworek.app.data.db.DiaryEntryEntity(
+                    entityId = dto.entityId,
+                    userId = dto.userId,
+                    loggedAt = 0,
+                    foodName = "",
+                    grams = 0.0,
+                    nutritionSnapshot = "{}",
+                    serverSeq = dto.seq,
+                    isDirty = false,
+                    isDeleted = true,
+                    localVersion = 0
+                )
+            )
+        }
+        // Unparseable non-tombstone payload: logged above, skipped.
+    }
+
+    private suspend fun updateExistingPulledDiary(
+        existing: com.dworek.app.data.db.DiaryEntryEntity,
+        dto: com.dworek.app.data.api.SyncEntityDto,
+        payload: com.dworek.app.data.repository.DiarySyncPayload?,
+        isDeleted: Boolean
+    ) {
+        if (payload != null) {
+            diaryDao.upsert(
+                existing.copy(
+                    foodName = payload.foodName,
+                    grams = payload.grams,
+                    loggedAt = payload.loggedAt,
+                    nutritionSnapshot = com.dworek.app.data.model.NutritionSnapshot.toJson(payload.nutrition),
+                    serverSeq = dto.seq,
+                    isDeleted = false
+                )
+            )
+        } else {
+            diaryDao.upsert(
+                existing.copy(
+                    serverSeq = dto.seq,
+                    isDeleted = isDeleted
+                )
+            )
         }
     }
 
